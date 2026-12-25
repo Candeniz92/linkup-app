@@ -1,0 +1,80 @@
+.env
+.env.*
+!.env.example
+
+node_modules/
+.expo/
+.next/
+dist/
+build/
+coverage/
+
+.DS_Store
+*.log
+
+.vscode/
+.idea/
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+
+# Android
+**/local.properties
+**/.gradle/
+
+# iOS / macOS
+**/Pods/
+**/ephemeral/
+DerivedData/
+
+# IDE
+*.iml
+.idea/
+.vscode/
+
+# System
+.DS_Store
+Thumbs.db
+
+# Backend
+dist/
+coverage/
+logs/
+*.log
+
+# Secrets
+*.pem
+*.key
+*.p12
+*.p8
+service-account*.json
+
+# Firebase private credentials
+firebase-admin.json
+firebase-adminsdk.json
+**/firebase-admin.json
+**/firebase-adminsdk.json
+
+# User uploaded media
+uploads/
+**/uploads/
+
+# Flutter generated files
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins-dependencies
+
+# Build artifacts
+build/
+**/build/
+*.tsbuildinfo
+
+# Firebase local configuration
+firebase-debug.log

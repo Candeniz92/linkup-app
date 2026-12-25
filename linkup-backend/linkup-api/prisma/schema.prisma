@@ -1,0 +1,366 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+  MODERATOR
+}
+
+enum MembershipTier {
+  FREE
+  PRO
+}
+
+enum SubscriptionPeriod {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  PAST_DUE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum EventCategory {
+  COFFEE
+  SPORTS
+  GAMING
+  WALKING
+  FOOD
+  CINEMA
+  ENTERTAINMENT
+  OTHER
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum ParticipantStatus {
+  JOINED
+  LEFT
+  KICKED
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  SYSTEM
+}
+
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  EVENT_INVITE
+  EVENT_JOINED
+  EVENT_REMINDER
+  NEW_MESSAGE
+  SYSTEM
+}
+
+model User {
+  id                 String               @id @default(uuid())
+  email              String               @unique
+  username           String               @unique
+  passwordHash       String
+  fullName           String
+  birthDate          DateTime
+  role               Role                 @default(USER)
+  tier               MembershipTier       @default(FREE)
+  isEmailVerified    Boolean              @default(false)
+  isBanned           Boolean              @default(false)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  profile            Profile?
+  settings           UserSetting?
+  subscriptions      PremiumSubscription[]
+
+  latitude           Float?
+  longitude          Float?
+  lastLocationUpdate DateTime?
+
+  createdEvents      Event[]              @relation("HostEvents")
+  participations     EventParticipant[]
+  ratingsGiven       EventRating[]        @relation("RatingsGiven")
+  ratingsReceived    EventRating[]        @relation("RatingsReceived")
+  reviewsWritten     Review[]             @relation("ReviewsWritten")
+  reviewsReceived    Review[]             @relation("ReviewsReceived")
+
+  friendsInitiated   Friendship[]         @relation("UserInitiated")
+  friendsReceived    Friendship[]         @relation("UserReceived")
+
+  messagesSent       Message[]
+  conversations      ConversationParticipant[]
+
+  reportsSent        Report[]             @relation("ReportsSent")
+  reportsReceived    Report[]             @relation("ReportsReceived")
+  blockedUsers       Block[]              @relation("Blocker")
+  blockedBy          Block[]              @relation("Blocked")
+  devices            Device[]
+  notifications      Notification[]
+
+  emailTokens        EmailVerificationToken[]
+  passwordTokens     PasswordResetToken[]
+
+  @@index([latitude, longitude])
+  fcmToken String? @db.VarChar(255)
+}
+
+model Profile {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio            String?   @db.VarChar(500)
+  photoUrl1      String?
+  photoUrl2      String?
+  gender         Gender?
+  averageRating  Float     @default(10.0)
+  totalRatings   Int       @default(0)
+  eventsAttended Int       @default(0)
+  eventsHosted   Int       @default(0)
+  friendsCount   Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+}
+
+model UserSetting {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language           String   @default("tr")
+  hideOnlineStatus   Boolean  @default(false)
+  hideDistance       Boolean  @default(false)
+  simulatedLatitude  Float?
+  simulatedLongitude Float?
+}
+
+model PremiumSubscription {
+  id              String             @id @default(uuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  period          SubscriptionPeriod @default(MONTHLY)
+  status          SubscriptionStatus @default(ACTIVE)
+  provider        String             // stripe, apple, google
+  providerTxId    String             @unique
+  startDate       DateTime           @default(now())
+  endDate         DateTime
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([userId, status])
+}
+
+model Friendship {
+  id          String           @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester   User             @relation("UserInitiated", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User             @relation("UserReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+}
+
+model Event {
+  id           String             @id @default(uuid())
+  hostId       String
+  host         User               @relation("HostEvents", fields: [hostId], references: [id], onDelete: Cascade)
+  title        String             @db.VarChar(100)
+  description  String             @db.VarChar(1000)
+  category     EventCategory      @default(OTHER)
+  eventDate    DateTime
+  maxGuests    Int                @default(5)
+  latitude     Float
+  longitude    Float
+  isActive     Boolean            @default(true)
+  isCompleted  Boolean            @default(false)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  participants EventParticipant[]
+  conversation Conversation?
+  ratings      EventRating[]
+  reviews      Review[]
+
+  @@index([latitude, longitude])
+  @@index([eventDate])
+}
+
+model EventParticipant {
+  id       String            @id @default(uuid())
+  eventId  String
+  userId   String
+  status   ParticipantStatus @default(JOINED)
+  joinedAt DateTime          @default(now())
+
+  event    Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+}
+
+model Conversation {
+  id           String                    @id @default(uuid())
+  eventId      String?                   @unique
+  event        Event?                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  isGroup      Boolean                   @default(false)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[]
+}
+
+model ConversationParticipant {
+  id             String       @id @default(uuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String
+  mediaUrl       String?
+  type           MessageType  @default(TEXT)
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model EventRating {
+  id              String   @id @default(uuid())
+  eventId         String?
+  raterId         String
+  ratedId         String
+  score           Int
+  privateFeedback String?
+  createdAt       DateTime @default(now())
+
+  event           Event?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  rater           User     @relation("RatingsGiven", fields: [raterId], references: [id], onDelete: Cascade)
+  rated           User     @relation("RatingsReceived", fields: [ratedId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  eventId   String?
+  authorId  String
+  targetId  String
+  rating    Int      @default(10)
+  comment   String?  @db.VarChar(1000)
+  createdAt DateTime @default(now())
+
+  event     Event?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  author    User     @relation("ReviewsWritten", fields: [authorId], references: [id], onDelete: Cascade)
+  target    User     @relation("ReviewsReceived", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, authorId, targetId])
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+}
+
+model Report {
+  id         String       @id @default(uuid())
+  reporterId String
+  reportedId String
+  reason     String
+  status     ReportStatus @default(PENDING)
+  createdAt  DateTime     @default(now())
+
+  reporter   User         @relation("ReportsSent", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported   User         @relation("ReportsReceived", fields: [reportedId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  type      NotificationType
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Device {
+  id        String   @id @default(uuid())
+  userId    String
+  fcmToken  String   @unique
+  platform  String   // ios, android, web
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
